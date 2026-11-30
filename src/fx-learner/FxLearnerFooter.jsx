@@ -44,7 +44,14 @@ const FxLearnerFooterInner = () => {
   const lang = primaryLang(intl.locale);
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
-  if (status === 'loading') { return null; }
+  // First visit with nothing cached: hold the footer's place so the page does not jump when the shell arrives.
+  if (status === 'loading') {
+    return (
+      <div className="fx-shell fx-footer fx-footer--loading" aria-hidden="true">
+        <div className="fx-wrap fx-foot"><span className="fx-skel fx-skel--rights" /></div>
+      </div>
+    );
+  }
 
   const footer = (shell && shell.footer) || {};
   const links = (footer.links || [])
@@ -81,6 +88,7 @@ const FxLearnerFooterInner = () => {
               <li key={`${link.href}-${link.title}`}>
                 <a href={link.href} {...(link.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
                   {link.title}
+                  {link.newTab && <span className="fx-ext"><FxIcon name="external" size={13} /></span>}
                   {link.newTab && <span className="fx-sr-only"> {newTabHint}</span>}
                 </a>
               </li>
@@ -89,7 +97,7 @@ const FxLearnerFooterInner = () => {
               <li>
                 <a href={siteHref} target="_blank" rel="noopener noreferrer">
                   {siteLabel}
-                  <FxIcon name="external" size={13} />
+                  <span className="fx-ext"><FxIcon name="external" size={13} /></span>
                   <span className="fx-sr-only"> {newTabHint}</span>
                 </a>
               </li>

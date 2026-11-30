@@ -44,17 +44,29 @@ const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /**
  * Inline custom properties that put the tenant's primary colour (shell `brand_color`) on a `.fx-shell` root.
- * Shades are derived the same way the LMS learner theme derives them. Anything that is not a plain hex colour
- * is ignored, which leaves the stylesheet's default green in place.
+ * Shades are derived the same way the LMS learner theme derives them; the hover shade is a plain hex, so a hover
+ * moves between two colours of the same kind (no colour-space change mid-transition). Anything that is not a plain
+ * hex colour is ignored, which leaves the stylesheet's default green in place.
  *
  * @returns {object|undefined}
  */
+const DEFAULT_BRAND = '#1b8354';
+const DEFAULT_BRAND_HOVER = '#166a45';
+
+/** The hover shade as a plain hex: the design token for the default green, else 82 % of the colour over black. */
+const brandHover = (hex) => {
+  const long = hex.length === 4 ? `#${Array.from(hex.slice(1)).map((c) => c + c).join('')}` : hex;
+  if (long.toLowerCase() === DEFAULT_BRAND) { return DEFAULT_BRAND_HOVER; }
+  const channel = (at) => Math.round(parseInt(long.slice(at, at + 2), 16) * 0.82).toString(16).padStart(2, '0');
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+};
+
 export const brandStyle = (color) => {
   const value = typeof color === 'string' ? color.trim() : '';
   if (!HEX_COLOR.test(value)) { return undefined; }
   return {
     '--fx-brand': value,
-    '--fx-brand-hover': `color-mix(in srgb, ${value} 82%, #000)`,
+    '--fx-brand-hover': brandHover(value),
     '--fx-brand-soft': `color-mix(in srgb, ${value} 6%, #fff)`,
     '--fx-brand-line': `color-mix(in srgb, ${value} 45%, #fff)`,
   };

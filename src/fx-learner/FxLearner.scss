@@ -45,11 +45,44 @@ html.fx-learner-theme {
 
   button { font-family: inherit; }
 
+  // Only colours animate. The outline never does, so the focus ring has its final shape from the first frame
+  // on every control (links and buttons alike), whatever the host page sets on `a`.
+  a,
+  button { transition: background-color .15s, border-color .15s, color .15s, text-decoration-color .15s; }
+
+  // One focus shape for every control of the shell, keyboard only.
+  :focus:not(:focus-visible) { outline: 0; }
+
   :focus-visible {
     outline: 2px solid var(--fx-text);
     outline-offset: 2px;
     border-radius: var(--fx-radius-sm);
+    box-shadow: none;
   }
+
+  // Placeholder bars shown on a first visit, before the shell is known. Same boxes as the real content.
+  .fx-skel {
+    display: block;
+    flex: 0 0 auto;
+    border-radius: var(--fx-radius-sm);
+    background: var(--fx-line-soft);
+  }
+
+  .fx-skel--mark { width: 38px; height: 38px; }
+
+  .fx-skel--title { width: 120px; height: 17px; }
+
+  .fx-skel--nav { width: 72px; height: 14px; }
+
+  .fx-skel--rights { width: 220px; max-width: 100%; height: 22px; }
+
+  // External-link mark: points away from the text, so it is mirrored in right-to-left.
+  .fx-ext {
+    display: inline-flex;
+    color: var(--fx-text-faint);
+  }
+
+  &[dir='rtl'] .fx-ext { transform: scaleX(-1); }
 
   .fx-wrap {
     max-width: 1280px;
@@ -112,7 +145,6 @@ html.fx-learner-theme {
     &:hover { color: var(--fx-text); }
   }
 
-  .fx-logo--loading { min-width: 160px; }
 
   .fx-logo__mark img {
     display: block;
@@ -183,6 +215,8 @@ html.fx-learner-theme {
       &::before { background: var(--fx-brand); }
     }
   }
+
+  .fx-nav--loading .fx-nav__link { pointer-events: none; }
 
   .fx-tools {
     margin-inline-start: auto;
@@ -480,12 +514,22 @@ html.fx-learner-theme {
     margin-inline: auto;
     font-size: 14px;
 
-    @media (max-width: 760px) { margin-inline: 0; }
+    // Phone: two even columns and taller tap targets instead of an uneven wrap.
+    @media (max-width: 760px) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px 24px;
+      width: 100%;
+      margin-inline: 0;
+    }
 
     a {
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      min-height: 24px;
+
+      @media (max-width: 760px) { min-height: 32px; }
       color: var(--fx-text-muted);
       text-decoration: underline;
       text-decoration-color: transparent;

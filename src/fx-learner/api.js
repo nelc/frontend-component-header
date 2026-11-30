@@ -2,6 +2,7 @@ import { getConfig } from '@edx/frontend-platform';
 import { getAuthenticatedHttpClient, getHttpClient } from '@edx/frontend-platform/auth';
 
 const SHELL_TTL_MS = 5 * 60 * 1000;
+const SHELL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PROGRAMS_TTL_MS = 60 * 1000;
 const FAILURE_BACKOFF_MS = 30 * 1000;
 
@@ -15,11 +16,14 @@ const state = {
   programsPromise: null,
 };
 
-const storageKey = () => `fx-learner-shell:v1:${getConfig().LMS_BASE_URL}`;
+// The shell is public, per-tenant chrome (logo, names, links). It is kept in localStorage so that a new tab or a
+// later visit paints the complete header and footer at once; a copy older than SHELL_TTL_MS is still painted and
+// refreshed in the background (see useFxShell). Copies older than SHELL_MAX_AGE_MS are ignored.
+const storageKey = () => `fx-learner-shell:v2:${getConfig().LMS_BASE_URL}`;
 
 const readStorage = () => {
   try {
-    const raw = window.sessionStorage.getItem(storageKey());
+    const raw = window.localStorage.getItem(storageKey());
     return raw ? JSON.parse(raw) : null;
   } catch (e) {
     return null;
@@ -28,29 +32,34 @@ const readStorage = () => {
 
 const writeStorage = (data) => {
   try {
-    window.sessionStorage.setItem(storageKey(), JSON.stringify({ t: Date.now(), data }));
+    window.localStorage.setItem(storageKey(), JSON.stringify({ t: Date.now(), data }));
   } catch (e) {
-    // sessionStorage can be unavailable (private mode, quota); the in-memory cache still works.
+    // localStorage can be unavailable (private mode, quota); the in-memory cache still works.
   }
 };
 
-/** Synchronously return a fresh cached shell (memory, then sessionStorage) or null. */
+/** Synchronously return the last known shell (memory, then localStorage) whatever its age, or null. */
 export const getCachedShell = () => {
-  const now = Date.now();
-  if (state.shell && now - state.shellAt < SHELL_TTL_MS) { return state.shell; }
+  if (state.shell) { return state.shell; }
   const stored = readStorage();
-  if (stored && stored.data && now - stored.t < SHELL_TTL_MS) {
+  const age = stored ? Date.now() - Number(stored.t) : NaN;
+  if (stored && stored.data && typeof stored.data === 'object' && age >= 0 && age < SHELL_MAX_AGE_MS) {
     state.shell = stored.data;
-    state.shellAt = stored.t;
+    state.shellAt = Number(stored.t);
     return state.shell;
   }
   return null;
 };
 
-/** `GET {LMS}/api/fx/theme/v1/shell/` (public). Resolves to the shell object, rejects on failure. */
+/** Is there no cached shell, or one old enough to be fetched again? */
+export const isShellStale = () => !getCachedShell() || Date.now() - state.shellAt >= SHELL_TTL_MS;
+
+/**
+ * `GET {LMS}/api/fx/theme/v1/shell/` (public). Resolves to the shell object, rejects on failure.
+ * A cached shell that is still fresh is returned without a request.
+ */
 export const loadShell = () => {
-  const cached = getCachedShell();
-  if (cached) { return Promise.resolve(cached); }
+  if (!isShellStale()) { return Promise.resolve(state.shell); }
   if (state.shellPromise) { return state.shellPromise; }
   if (Date.now() - state.shellFailedAt < FAILURE_BACKOFF_MS) {
     return Promise.reject(new Error('fx shell: recent failure, not retrying yet'));
@@ -105,7 +114,7 @@ export const resetFxLearnerCache = () => {
     programsPromise: null,
   });
   try {
-    window.sessionStorage.removeItem(storageKey());
+    window.localStorage.removeItem(storageKey());
   } catch (e) {
     // ignore
   }

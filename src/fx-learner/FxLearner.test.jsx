@@ -211,6 +211,24 @@ describe('FxLearnerHeader, signed out', () => {
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
   });
 
+  it('holds the place of the logo and the nav while the shell is loading, hidden from assistive technology', async () => {
+    let resolve;
+    shellGet.mockReturnValue(new Promise((r) => { resolve = r; }));
+    const { container } = renderWith(<Header />);
+    const logo = container.querySelector('.fx-logo--loading');
+    expect(logo).toHaveAttribute('aria-hidden', 'true');
+    expect(logo.querySelector('.fx-skel--mark')).toBeInTheDocument();
+    expect(logo.querySelector('.fx-skel--title')).toBeInTheDocument();
+    const nav = container.querySelector('.fx-nav--loading');
+    expect(nav).toHaveAttribute('aria-hidden', 'true');
+    expect(nav.querySelectorAll('.fx-nav__link')).toHaveLength(2);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    await act(async () => { resolve({ data: SHELL }); });
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
+    expect(container.querySelector('.fx-nav--loading')).toBeNull();
+    expect(container.querySelector('.fx-skel')).toBeNull();
+  });
+
   it('falls back to the platform logo and name when the shell call fails', async () => {
     shellGet.mockRejectedValue(new Error('boom'));
     const { container } = renderWith(<Header />);
@@ -239,6 +257,57 @@ describe('FxLearnerHeader, signed out', () => {
     renderWith(<Header />);
     expect(screen.getByText('Abaad')).toBeInTheDocument(); // synchronous: served from cache
     expect(shellGet).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with a shell kept from an earlier visit', () => {
+    const KEY = `fx-learner-shell:v2:${LMS}`;
+    const keep = (data, ageMs) => {
+      resetFxLearnerCache();
+      window.localStorage.setItem(KEY, JSON.stringify({ t: Date.now() - ageMs, data }));
+    };
+    const OLD = { ...SHELL, short_name: { ar: 'قديم', en: 'Old name' } };
+
+    it('paints a fresh copy at once (new tab) without a request', () => {
+      keep(SHELL, 60 * 1000);
+      const { container } = renderWith(<Header />);
+      expect(screen.getByText('Abaad')).toBeInTheDocument();
+      expect(container.querySelector('.fx-skel')).toBeNull();
+      expect(shellGet).not.toHaveBeenCalled();
+    });
+
+    it('paints an old copy at once, then refreshes it in the background', async () => {
+      keep(OLD, 60 * 60 * 1000);
+      const { container } = renderWith(<><Header /><FxLearnerFooter /></>);
+      expect(screen.getByText('Old name')).toBeInTheDocument(); // complete header on the first paint
+      expect(container.querySelector('.fx-skel')).toBeNull();
+      expect(container.querySelector('footer.fx-footer')).toBeInTheDocument();
+      expect(await screen.findByText('Abaad')).toBeInTheDocument();
+      expect(shellGet).toHaveBeenCalledTimes(1); // header and footer share the request
+      expect(JSON.parse(window.localStorage.getItem(KEY)).data.short_name.en).toBe('Abaad');
+    });
+
+    it('keeps the old copy on screen when the refresh fails', async () => {
+      keep(OLD, 60 * 60 * 1000);
+      shellGet.mockRejectedValue(new Error('boom'));
+      renderWith(<Header />);
+      await waitFor(() => expect(shellGet).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(screen.getByText('Old name')).toBeInTheDocument();
+      expect(screen.queryByText('Platform Default')).toBeNull();
+    });
+
+    it('ignores a copy that is too old or unreadable', async () => {
+      keep(OLD, 8 * 24 * 60 * 60 * 1000);
+      const first = renderWith(<Header />);
+      expect(first.container.querySelector('.fx-logo--loading')).toBeInTheDocument();
+      expect(await screen.findByText('Abaad')).toBeInTheDocument();
+      first.unmount();
+      resetFxLearnerCache();
+      window.localStorage.setItem(KEY, '{not json');
+      const second = renderWith(<Header />);
+      expect(second.container.querySelector('.fx-logo--loading')).toBeInTheDocument();
+      expect(await screen.findByText('Abaad')).toBeInTheDocument();
+    });
   });
 });
 
@@ -280,6 +349,30 @@ describe('FxLearnerHeader, skip link', () => {
   });
 });
 
+describe('learner shell page language', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('lang');
+    document.documentElement.removeAttribute('dir');
+  });
+
+  it.each([
+    ['ar', 'ar', 'rtl'], ['ar-SA', 'ar', 'rtl'], ['en', 'en', 'ltr'], ['en-US', 'en', 'ltr'],
+  ])('sets <html lang dir> for the %s locale', async (locale, lang, dir) => {
+    document.documentElement.setAttribute('lang', 'en-us'); // what the MFE's index.html ships
+    renderWith(<Header />, { locale });
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('lang', lang));
+    expect(document.documentElement).toHaveAttribute('dir', dir);
+  });
+
+  it('leaves <html> alone when the learner theme is off', () => {
+    mergeConfig({ FX_LEARNER_THEME: false });
+    document.documentElement.setAttribute('lang', 'en-us');
+    renderWith(<Header />);
+    expect(document.documentElement).toHaveAttribute('lang', 'en-us');
+    expect(document.documentElement).not.toHaveAttribute('dir');
+  });
+});
+
 describe('learner shell brand colour', () => {
   it('marks the page while the learner shell is mounted, and only then', async () => {
     expect(document.documentElement).not.toHaveClass('fx-learner-theme');
@@ -305,11 +398,11 @@ describe('learner shell brand colour', () => {
     shellGet.mockResolvedValue({ data: { ...SHELL, brand_color: '#7a1f5c' } });
     const { container } = renderWith(<><Header /><FxLearnerFooter /></>);
     await screen.findByText('Abaad');
-    await waitFor(() => expect(container.querySelector('.fx-footer')).toBeInTheDocument());
+    await waitFor(() => expect(container.querySelector('footer.fx-footer')).toBeInTheDocument());
     ['.fx-header', '.fx-footer'].forEach((selector) => {
       const { style } = container.querySelector(selector);
       expect(style.getPropertyValue('--fx-brand')).toBe('#7a1f5c');
-      expect(style.getPropertyValue('--fx-brand-hover')).toBe('color-mix(in srgb, #7a1f5c 82%, #000)');
+      expect(style.getPropertyValue('--fx-brand-hover')).toBe('#64194b'); // 82 % of the colour over black
       expect(style.getPropertyValue('--fx-brand-soft')).toBe('color-mix(in srgb, #7a1f5c 6%, #fff)');
       expect(style.getPropertyValue('--fx-brand-line')).toBe('color-mix(in srgb, #7a1f5c 45%, #fff)');
     });
@@ -319,6 +412,12 @@ describe('learner shell brand colour', () => {
     [null], [''], ['red'], ['#12345'], ['#7a1f5c; background: url(x)'], ['rgb(1,2,3)'], [42],
   ])('ignores %p', (value) => {
     expect(brandStyle(value)).toBeUndefined();
+  });
+
+  it('gives the hover shade as a plain hex, and the design token for the default green', () => {
+    expect(brandStyle('#1B8354')['--fx-brand-hover']).toBe('#166a45');
+    expect(brandStyle('#fff')['--fx-brand-hover']).toBe('#d1d1d1');
+    expect(brandStyle('#000000')['--fx-brand-hover']).toBe('#000000');
   });
 
   it('accepts short and long hex', () => {
@@ -402,7 +501,7 @@ describe('FxLearnerHeader, signed in', () => {
     await waitFor(() => expect(programsGet).toHaveBeenCalledWith(`${LMS}/api/fx/learner/v1/programs/`));
     expect(container.querySelector('.fx-acct__menu')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
 
     const menu = container.querySelector('.fx-acct__menu');
     expect(menu).toHaveTextContent('Abdulaziz Alotaibi');
@@ -435,7 +534,7 @@ describe('FxLearnerHeader, signed in', () => {
     renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
     await waitFor(() => expect(programsGet).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
     expect(screen.getByRole('link', { name: /Continue where you left off/ })).toHaveAttribute('href', expected);
   });
 
@@ -445,7 +544,7 @@ describe('FxLearnerHeader, signed in', () => {
     const { container } = renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
     await waitFor(() => expect(programsGet).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
     expect(container.querySelector('.fx-acct__menu')).toBeInTheDocument();
     expect(container.querySelector('.fx-acct__resume')).toBeNull();
   });
@@ -453,7 +552,7 @@ describe('FxLearnerHeader, signed in', () => {
   it('closes the menu on Escape', async () => {
     const { container } = renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
     expect(container.querySelector('.fx-acct__menu')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(container.querySelector('.fx-acct__menu')).toBeNull();
@@ -464,11 +563,23 @@ describe('FxLearnerHeader, signed in', () => {
     const { container } = renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
     await waitFor(() => expect(programsGet).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
     expect(container.querySelector('.fx-acct__resume')).toBeNull();
     expect(container.querySelector('.fx-acct__item em')).toBeNull();
     expect(screen.getByRole('link', { name: 'My programs' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
+  it('names the account button by the first name and describes it as the account menu', async () => {
+    renderWith(<Header />, { user: USER });
+    await screen.findByText('Abaad');
+    const button = screen.getByRole('button', { name: 'Abdulaziz' });
+    expect(button).not.toHaveAttribute('aria-label');
+    expect(button).toHaveAccessibleDescription('Account menu');
+    expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByRole('group', { name: 'Account menu' })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Progress 40%' })).toBeInTheDocument();
   });
 
   it('uses a generic label when the user has no name on record', async () => {
@@ -482,7 +593,7 @@ describe('FxLearnerHeader, signed in', () => {
     shellGet.mockRejectedValue(new Error('boom'));
     renderWith(<Header />, { user: USER });
     await waitFor(() => expect(screen.getByText('Platform Default')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
     expect(screen.getByRole('link', { name: /My programs/ })).toHaveAttribute('href', `${LMS}/dashboard`);
     expect(screen.getByRole('link', { name: 'Sign out' })).toHaveAttribute('href', `${LMS}/logout`);
     expect(screen.queryByRole('link', { name: 'Help' })).toBeNull();
@@ -498,13 +609,17 @@ describe('FxLearnerHeader, signed in', () => {
   it('translates the menu for an ar locale', async () => {
     renderWith(<Header />, { locale: 'ar', user: USER });
     await screen.findByText('أبعاد');
-    fireEvent.click(screen.getByRole('button', { name: 'قائمة الحساب' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
     expect(screen.getByText('أكمل من حيث توقفت')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /برامجي/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /شهاداتي/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'الملف الشخصي' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'المساعدة' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'تسجيل الخروج' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abdulaziz' })).toHaveAccessibleDescription('قائمة الحساب');
+    expect(screen.getByRole('progressbar', { name: 'التقدّم 40%' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'الانتقال إلى المحتوى الرئيسي' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /المحتوى الرئيسي/ })).toHaveLength(1);
   });
 });
 
@@ -522,6 +637,26 @@ describe('FxLearnerFooter', () => {
     expect(screen.getByRole('link', { name: 'X' })).toHaveAttribute('href', 'https://x.com/abaad_sa');
     expect(screen.getByRole('link', { name: 'YouTube' })).toHaveAttribute('href', 'https://www.youtube.com/@abaad');
     expect(container.querySelectorAll('.fx-foot__social a')).toHaveLength(2);
+    expect(screen.getByRole('contentinfo', { name: 'Footer' })).toBeInTheDocument();
+  });
+
+  it('marks every link that opens a new tab with the external icon and a spoken hint, and no other link', async () => {
+    renderWith(<FxLearnerFooter />);
+    await screen.findByText('All rights reserved to MOE');
+    const faq = screen.getByRole('link', { name: 'FAQ (opens in a new tab)' });
+    expect(faq.querySelector('.fx-ext svg')).toHaveAttribute('aria-hidden', 'true');
+    const site = screen.getByRole('link', { name: 'Ministry site (opens in a new tab)' });
+    expect(site.querySelector('.fx-ext svg')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy' }).querySelector('.fx-ext')).toBeNull();
+  });
+
+  it('falls back to the same copyright line as the LMS footer when the tenant wrote none', async () => {
+    shellGet.mockResolvedValue({ data: { ...SHELL, footer: { ...SHELL.footer, copyright: { ar: '', en: '' } } } });
+    const { container, unmount } = renderWith(<FxLearnerFooter />, { locale: 'ar' });
+    await waitFor(() => expect(container.querySelector('.fx-foot__rights')).toBeInTheDocument());
+    expect(container.querySelector('.fx-foot__rights'))
+      .toHaveTextContent(`جميع الحقوق محفوظة © ${new Date().getFullYear()} أبعاد`);
+    unmount();
   });
 
   it('is Arabic and RTL for an ar locale', async () => {
@@ -531,13 +666,16 @@ describe('FxLearnerFooter', () => {
     expect(container.querySelector('.fx-footer')).toHaveAttribute('dir', 'rtl');
   });
 
-  it('renders nothing while loading and a minimal copyright line if the shell call fails', async () => {
+  it('holds its place while loading and renders a minimal copyright line if the shell call fails', async () => {
     let reject;
     shellGet.mockReturnValue(new Promise((_, r) => { reject = r; }));
     const { container } = renderWith(<FxLearnerFooter />);
-    expect(container.querySelector('.fx-footer')).toBeNull();
+    expect(container.querySelector('footer')).toBeNull();
+    expect(container.querySelector('.fx-footer--loading')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('contentinfo')).toBeNull();
     await act(async () => { reject(new Error('boom')); });
-    await waitFor(() => expect(container.querySelector('.fx-footer')).toBeInTheDocument());
+    await waitFor(() => expect(container.querySelector('footer.fx-footer')).toBeInTheDocument());
+    expect(container.querySelector('.fx-footer--loading')).toBeNull();
     expect(container.querySelector('.fx-foot__rights')).toHaveTextContent(/All rights reserved © \d{4} Platform Default/);
     expect(container.querySelector('.fx-foot__links')).toBeNull();
     expect(container.querySelector('.fx-foot__social')).toBeNull();
