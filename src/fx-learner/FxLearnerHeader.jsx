@@ -94,6 +94,12 @@ const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => 
     document.documentElement.classList.add(PAGE_CLASS);
     return () => document.documentElement.classList.remove(PAGE_CLASS);
   }, []);
+  // The host page's <html> ships a fixed `lang` (and the platform sets only `dir`): keep both true to the UI language.
+  const pageLang = primaryLang(intl.locale);
+  useEffect(() => {
+    document.documentElement.setAttribute('lang', pageLang);
+    document.documentElement.setAttribute('dir', pageLang === 'ar' ? 'rtl' : 'ltr');
+  }, [pageLang]);
   const { authenticatedUser } = useContext(AppContext) || {};
   const { status, shell } = useFxShell();
   const signedIn = !!authenticatedUser;
@@ -123,7 +129,10 @@ const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => 
       <a className="fx-skip" href="#main-content" onClick={skipToMain}>{intl.formatMessage(messages.skip)}</a>
       <div className="fx-wrap fx-headrow">
         {loading ? (
-          <span className="fx-logo fx-logo--loading" aria-hidden="true" />
+          <span className="fx-logo fx-logo--loading" aria-hidden="true">
+            <span className="fx-skel fx-skel--mark" />
+            <span className="fx-skel fx-skel--title" />
+          </span>
         ) : (
           <a className="fx-logo" href={model.urls.home}>
             {model.logo && (
@@ -136,6 +145,12 @@ const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => 
           </a>
         )}
 
+        {loading && (
+          <div className="fx-nav fx-nav--loading" aria-hidden="true">
+            <span className="fx-nav__link"><span className="fx-skel fx-skel--nav" /></span>
+            <span className="fx-nav__link"><span className="fx-skel fx-skel--nav" /></span>
+          </div>
+        )}
         {model.nav.length > 0 && (
           <nav className="fx-nav" aria-label={intl.formatMessage(messages.navLabel)}>
             {model.nav.map((item) => {

@@ -69,13 +69,14 @@ const FxAccountMenu = ({
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls="fx-acct-menu"
-        aria-label={intl.formatMessage(messages.accountMenuLabel)}
+        aria-describedby="fx-acct-desc"
         onClick={() => setOpen((value) => !value)}
       >
         <span className="fx-avatar" aria-hidden="true">{initial || <FxIcon name="user" size={16} />}</span>
         <span className="fx-acct__name">{firstName || fallbackName}</span>
         <span className="fx-acct__chevron"><FxIcon name="chevron" size={16} /></span>
       </button>
+      <span id="fx-acct-desc" className="fx-sr-only">{intl.formatMessage(messages.accountMenuLabel)}</span>
       {open && (
         <div
           id="fx-acct-menu"

@@ -24,7 +24,7 @@ const messages = defineMessages({
   accountMenuLabel: {
     id: 'fx.learner.header.account.menu.label',
     defaultMessage: 'Account menu',
-    description: 'Accessible label of the account menu button and panel.',
+    description: 'Accessible description of the account button (its name is the learner\'s first name) and label of the menu panel.',
   },
   accountFallbackName: {
     id: 'fx.learner.header.account.fallback.name',
@@ -68,7 +68,7 @@ const messages = defineMessages({
   },
   footerLabel: {
     id: 'fx.learner.footer.label',
-    defaultMessage: 'Site footer',
+    defaultMessage: 'Footer',
     description: 'Accessible label of the learner footer.',
   },
   footerSocialLabel: {
