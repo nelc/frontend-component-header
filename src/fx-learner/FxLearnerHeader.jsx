@@ -12,7 +12,7 @@ import FxIcon from './Icons';
 import { useFxShell, useLearnerPrograms } from './hooks';
 import messages from './messages';
 import {
-  brandStyle, findMainLandmark, firstNameOf, isCurrentPage, localize, maskEmail, primaryLang, resolveUrl, withReturnTo,
+  brandStyle, findMainLandmark, isCurrentPage, localize, maskEmail, primaryLang, resolveUrl, withReturnTo,
 } from './utils';
 
 const ENDONYMS = { ar: 'العربية', en: 'English' };
@@ -88,7 +88,7 @@ const skipToMain = (event) => {
 /** Marks the page as running the learner theme, for the few page-level rules in FxLearner.scss. */
 const PAGE_CLASS = 'fx-learner-theme';
 
-const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => {
+const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false, courseTitle = null }) => {
   const intl = useIntl();
   useEffect(() => {
     document.documentElement.classList.add(PAGE_CLASS);
@@ -115,8 +115,10 @@ const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => 
     .find((code) => code !== lang);
 
   const userInfo = (programs && programs.user) || {};
-  const fullName = userInfo.full_name || (authenticatedUser && authenticatedUser.name) || '';
-  const firstName = userInfo.first_name || firstNameOf(fullName);
+  // The learner's name, never the username: the Arabic name (custom registration form) on an Arabic page,
+  // else the full name the API gives, else the name in the session.
+  const fullName = (lang === 'ar' && userInfo.arabic_name)
+    || userInfo.full_name || (authenticatedUser && authenticatedUser.name) || '';
   const maskedEmail = userInfo.masked_email || maskEmail(authenticatedUser && authenticatedUser.email);
 
   return (
@@ -143,6 +145,10 @@ const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => 
               {model.org && <span className="fx-logo__org">{model.org}</span>}
             </span>
           </a>
+        )}
+
+        {learning && courseTitle && (
+          <span className="fx-course" title={courseTitle}>{courseTitle}</span>
         )}
 
         {loading && (
@@ -194,7 +200,6 @@ const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => 
                 <span className="fx-help"><LearningHelpSlot /></span>
               )}
               <FxAccountMenu
-                firstName={firstName}
                 fullName={fullName}
                 maskedEmail={maskedEmail}
                 stats={programs && programs.stats}
@@ -210,20 +215,24 @@ const FxLearnerHeaderInner = ({ showUserDropdown = true, learning = false }) => 
   );
 };
 
-FxLearnerHeaderInner.propTypes = { showUserDropdown: PropTypes.bool, learning: PropTypes.bool };
+FxLearnerHeaderInner.propTypes = {
+  showUserDropdown: PropTypes.bool, learning: PropTypes.bool, courseTitle: PropTypes.string,
+};
 
 /**
  * NELC learner shell header. Rendered in place of the stock header when `FX_LEARNER_THEME` is on
  * (see `isFxLearnerTheme`). Takes no menu props: everything comes from `/api/fx/theme/v1/shell/`.
  * `learning` is set when it stands in for the stock LearningHeader: it then keeps what that header renders
- * besides the header itself (the Lisan AI assistant and the help plugin slot).
+ * besides the header itself (the Lisan AI assistant and the help plugin slot) and shows `courseTitle`.
  */
-const FxLearnerHeader = ({ showUserDropdown = true, learning = false }) => (
+const FxLearnerHeader = ({ showUserDropdown = true, learning = false, courseTitle = null }) => (
   <FxIntlProvider>
-    <FxLearnerHeaderInner showUserDropdown={showUserDropdown} learning={learning} />
+    <FxLearnerHeaderInner showUserDropdown={showUserDropdown} learning={learning} courseTitle={courseTitle} />
   </FxIntlProvider>
 );
 
-FxLearnerHeader.propTypes = { showUserDropdown: PropTypes.bool, learning: PropTypes.bool };
+FxLearnerHeader.propTypes = {
+  showUserDropdown: PropTypes.bool, learning: PropTypes.bool, courseTitle: PropTypes.string,
+};
 
 export default FxLearnerHeader;
