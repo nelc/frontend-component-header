@@ -13,7 +13,7 @@ const hasCount = (n) => Number.isFinite(Number(n)) && n !== null && n !== '';
  * help, divider, sign out. Entries whose URL is unknown are left out rather than rendered dead.
  */
 const FxAccountMenu = ({
-  firstName = '', fullName = '', maskedEmail = '', stats = null, resume = null, urls,
+  fullName = '', maskedEmail = '', stats = null, resume = null, urls,
 }) => {
   const intl = useIntl();
   const [open, setOpen] = useState(false);
@@ -40,7 +40,8 @@ const FxAccountMenu = ({
   }, [open]);
 
   const fallbackName = intl.formatMessage(messages.accountFallbackName);
-  const initial = initialOf(firstName);
+  const name = fullName || fallbackName;
+  const initial = initialOf(fullName);
   const resumePercent = resume ? clampPercent(resume.progress_percent) : 0;
   // Like every other URL from the API: relative paths belong to the LMS, not to the MFE's own origin.
   const resumeHref = resume ? resolveUrl(resume.resume_url) : null;
@@ -73,7 +74,7 @@ const FxAccountMenu = ({
         onClick={() => setOpen((value) => !value)}
       >
         <span className="fx-avatar" aria-hidden="true">{initial || <FxIcon name="user" size={16} />}</span>
-        <span className="fx-acct__name">{firstName || fallbackName}</span>
+        <span className="fx-acct__name">{name}</span>
         <span className="fx-acct__chevron"><FxIcon name="chevron" size={16} /></span>
       </button>
       <span id="fx-acct-desc" className="fx-sr-only">{intl.formatMessage(messages.accountMenuLabel)}</span>
@@ -87,7 +88,7 @@ const FxAccountMenu = ({
           <div className="fx-acct__head">
             <span className="fx-avatar" aria-hidden="true">{initial || <FxIcon name="user" size={16} />}</span>
             <div className="fx-acct__who">
-              <b>{fullName || firstName || fallbackName}</b>
+              <b>{name}</b>
               {maskedEmail && <small dir="ltr">{maskedEmail}</small>}
             </div>
           </div>
@@ -133,7 +134,6 @@ const FxAccountMenu = ({
 };
 
 FxAccountMenu.propTypes = {
-  firstName: PropTypes.string,
   fullName: PropTypes.string,
   maskedEmail: PropTypes.string,
   stats: PropTypes.shape({

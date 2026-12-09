@@ -460,6 +460,38 @@ describe('FxLearnerHeader standing in for the learning header', () => {
   });
 });
 
+describe('FxLearnerHeader standing in for the learning header: course and language', () => {
+  it('shows the course name only, without the org or the course code', async () => {
+    const { container } = renderWith(
+      <LearningHeader courseOrg="shareresources" courseNumber="CMTPIBCAB" courseTitle="Data Literacy" />,
+      { user: USER },
+    );
+    await screen.findByText('Abaad');
+    expect(container.querySelector('.fx-course')).toHaveTextContent('Data Literacy');
+    expect(document.body).not.toHaveTextContent('shareresources');
+    expect(document.body).not.toHaveTextContent('CMTPIBCAB');
+  });
+
+  it('shows no course name outside the learning header', async () => {
+    const { container } = renderWith(<Header courseTitle="Data Literacy" />);
+    await screen.findByText('Abaad');
+    expect(container.querySelector('.fx-course')).toBeNull();
+  });
+
+  it('uses the same text language toggle as the other learner pages, not the stock dropdown', async () => {
+    mergeConfig({ ENABLE_HEADER_LANG_SELECTOR: true, SITE_SUPPORTED_LANGUAGES: ['ar', 'en'] });
+    try {
+      const { container } = renderWith(<LearningHeader courseTitle="Course A" />, { locale: 'ar', user: USER });
+      const toggle = await screen.findByRole('button', { name: 'تغيير اللغة' });
+      expect(toggle).toHaveClass('fx-lang');
+      expect(toggle).toHaveTextContent('English');
+      expect(container.querySelector('.language-selector')).toBeNull();
+    } finally {
+      mergeConfig({ ENABLE_HEADER_LANG_SELECTOR: false, SITE_SUPPORTED_LANGUAGES: [] });
+    }
+  });
+});
+
 describe('FxLearnerHeader, language toggle', () => {
   it('offers English on an Arabic page and switches without leaving the page', async () => {
     renderWith(<Header />, { locale: 'ar' });
@@ -486,10 +518,10 @@ describe('FxLearnerHeader, language toggle', () => {
 });
 
 describe('FxLearnerHeader, signed in', () => {
-  it('shows the avatar initial and the FIRST name, never the username', async () => {
+  it('shows the avatar initial and the full name, never the username', async () => {
     const { container } = renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
-    expect(screen.getByText('Abdulaziz')).toBeInTheDocument();
+    expect(screen.getByText('Abdulaziz Alotaibi')).toBeInTheDocument();
     expect(container.querySelector('.fx-avatar')).toHaveTextContent('A');
     expect(screen.queryByText(/secret_username/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
@@ -501,7 +533,7 @@ describe('FxLearnerHeader, signed in', () => {
     await waitFor(() => expect(programsGet).toHaveBeenCalledWith(`${LMS}/api/fx/learner/v1/programs/`));
     expect(container.querySelector('.fx-acct__menu')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' }));
 
     const menu = container.querySelector('.fx-acct__menu');
     expect(menu).toHaveTextContent('Abdulaziz Alotaibi');
@@ -534,7 +566,7 @@ describe('FxLearnerHeader, signed in', () => {
     renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
     await waitFor(() => expect(programsGet).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' }));
     expect(screen.getByRole('link', { name: /Continue where you left off/ })).toHaveAttribute('href', expected);
   });
 
@@ -544,7 +576,7 @@ describe('FxLearnerHeader, signed in', () => {
     const { container } = renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
     await waitFor(() => expect(programsGet).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' }));
     expect(container.querySelector('.fx-acct__menu')).toBeInTheDocument();
     expect(container.querySelector('.fx-acct__resume')).toBeNull();
   });
@@ -552,7 +584,7 @@ describe('FxLearnerHeader, signed in', () => {
   it('closes the menu on Escape', async () => {
     const { container } = renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
-    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' }));
     expect(container.querySelector('.fx-acct__menu')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(container.querySelector('.fx-acct__menu')).toBeNull();
@@ -563,23 +595,59 @@ describe('FxLearnerHeader, signed in', () => {
     const { container } = renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
     await waitFor(() => expect(programsGet).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' }));
     expect(container.querySelector('.fx-acct__resume')).toBeNull();
     expect(container.querySelector('.fx-acct__item em')).toBeNull();
     expect(screen.getByRole('link', { name: 'My programs' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sign out' })).toBeInTheDocument();
   });
 
-  it('names the account button by the first name and describes it as the account menu', async () => {
+  it('names the account button by the full name and describes it as the account menu', async () => {
     renderWith(<Header />, { user: USER });
     await screen.findByText('Abaad');
-    const button = screen.getByRole('button', { name: 'Abdulaziz' });
+    const button = screen.getByRole('button', { name: 'Abdulaziz Alotaibi' });
     expect(button).not.toHaveAttribute('aria-label');
     expect(button).toHaveAccessibleDescription('Account menu');
     expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull();
     fireEvent.click(button);
     expect(screen.getByRole('group', { name: 'Account menu' })).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Progress 40%' })).toBeInTheDocument();
+  });
+
+  describe('with the name from the learner API', () => {
+    const user = {
+      full_name: 'Abdulaziz Saad Alotaibi', first_name: 'Abdulaziz', arabic_name: 'عبدالعزيز سعد العتيبي',
+    };
+
+    it('shows the Arabic full name on an Arabic page, in the button and the menu', async () => {
+      programsGet.mockResolvedValue({ data: { ...PROGRAMS, user } });
+      const { container } = renderWith(<Header />, { locale: 'ar', user: USER });
+      const button = await screen.findByRole('button', { name: 'عبدالعزيز سعد العتيبي' });
+      expect(container.querySelector('.fx-avatar')).toHaveTextContent('ع');
+      fireEvent.click(button);
+      expect(container.querySelector('.fx-acct__who b')).toHaveTextContent('عبدالعزيز سعد العتيبي');
+      expect(document.body).not.toHaveTextContent('secret_username');
+    });
+
+    it('shows the full name on an English page', async () => {
+      programsGet.mockResolvedValue({ data: { ...PROGRAMS, user } });
+      renderWith(<Header />, { locale: 'en', user: USER });
+      expect(await screen.findByRole('button', { name: 'Abdulaziz Saad Alotaibi' })).toBeInTheDocument();
+      expect(screen.queryByText('عبدالعزيز سعد العتيبي')).toBeNull();
+    });
+
+    it('falls back to the full name on an Arabic page when there is no Arabic name', async () => {
+      programsGet.mockResolvedValue({ data: { ...PROGRAMS, user: { ...user, arabic_name: null } } });
+      renderWith(<Header />, { locale: 'ar', user: USER });
+      expect(await screen.findByRole('button', { name: 'Abdulaziz Saad Alotaibi' })).toBeInTheDocument();
+    });
+
+    it('shows the same name in the learning header, never the username', async () => {
+      programsGet.mockResolvedValue({ data: { ...PROGRAMS, user } });
+      renderWith(<LearningHeader courseTitle="Course A" />, { locale: 'ar', user: USER });
+      expect(await screen.findByRole('button', { name: 'عبدالعزيز سعد العتيبي' })).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent('secret_username');
+    });
   });
 
   it('uses a generic label when the user has no name on record', async () => {
@@ -593,7 +661,7 @@ describe('FxLearnerHeader, signed in', () => {
     shellGet.mockRejectedValue(new Error('boom'));
     renderWith(<Header />, { user: USER });
     await waitFor(() => expect(screen.getByText('Platform Default')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' }));
     expect(screen.getByRole('link', { name: /My programs/ })).toHaveAttribute('href', `${LMS}/dashboard`);
     expect(screen.getByRole('link', { name: 'Sign out' })).toHaveAttribute('href', `${LMS}/logout`);
     expect(screen.queryByRole('link', { name: 'Help' })).toBeNull();
@@ -609,14 +677,14 @@ describe('FxLearnerHeader, signed in', () => {
   it('translates the menu for an ar locale', async () => {
     renderWith(<Header />, { locale: 'ar', user: USER });
     await screen.findByText('أبعاد');
-    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' }));
     expect(screen.getByText('أكمل من حيث توقفت')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /برامجي/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /شهاداتي/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'الملف الشخصي' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'المساعدة' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'تسجيل الخروج' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Abdulaziz' })).toHaveAccessibleDescription('قائمة الحساب');
+    expect(screen.getByRole('button', { name: 'Abdulaziz Alotaibi' })).toHaveAccessibleDescription('قائمة الحساب');
     expect(screen.getByRole('progressbar', { name: 'التقدّم 40%' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'الانتقال إلى المحتوى الرئيسي' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /المحتوى الرئيسي/ })).toHaveLength(1);

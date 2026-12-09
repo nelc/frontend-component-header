@@ -14,15 +14,15 @@ const SwitchableHeader = (props) => (
   isFxLearnerTheme() ? <FxLearnerHeader /> : <Header {...props} />
 );
 
-// The learner shell has no course lock-up, so only `showUserDropdown` carries over; course props are ignored.
+// The learner shell shows the course name only: `courseOrg` and `courseNumber` are not shown to learners.
 // `learning` keeps the Lisan AI assistant and the help plugin slot the stock LearningHeader renders.
-const SwitchableLearningHeader = ({ showUserDropdown = true, ...rest }) => (
+const SwitchableLearningHeader = ({ showUserDropdown = true, courseTitle = null, ...rest }) => (
   isFxLearnerTheme()
-    ? <FxLearnerHeader showUserDropdown={showUserDropdown} learning />
-    : <LearningHeader showUserDropdown={showUserDropdown} {...rest} />
+    ? <FxLearnerHeader showUserDropdown={showUserDropdown} courseTitle={courseTitle} learning />
+    : <LearningHeader showUserDropdown={showUserDropdown} courseTitle={courseTitle} {...rest} />
 );
 
-SwitchableLearningHeader.propTypes = { showUserDropdown: PropTypes.bool };
+SwitchableLearningHeader.propTypes = { showUserDropdown: PropTypes.bool, courseTitle: PropTypes.string };
 
 export {
   SwitchableLearningHeader as LearningHeader,

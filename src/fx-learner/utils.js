@@ -98,8 +98,6 @@ export const isCurrentPage = (url) => {
   return here === there || here.startsWith(`${there}/`);
 };
 
-export const firstNameOf = (fullName) => (fullName ? String(fullName).trim().split(/\s+/)[0] : '');
-
 export const initialOf = (name) => {
   const first = Array.from(String(name || '').trim())[0];
   return first ? first.toUpperCase() : '';
